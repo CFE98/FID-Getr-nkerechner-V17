@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1F3050">
+
+<title>FID- Getränkerechner</title>
+
+<style>
+:root {
+    --bg: #1F3050;
+    --card: #1F3050;
+    --accent: #FF6600;
+    --selected: #FFD700;
+    --pfand-neg: #8d1c1c; 
+    --total-color: #FF6600;
+    --text: #FFFFFF;
+    --reset-color: #FF6600;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: Arial, sans-serif;
+    font-weight: 800;
+    display: flex;
+    flex-direction: column;
+    touch-action: manipulation;
+    user-select: none;
+}
+
+h1 {
+    text-align: center;
+    font-size: 2.5em;
+    margin: 4px 0;
+    font-weight: 900;
+    color: #FFFFFF;
+}
+
+/* ===== HEADER KACHELN ===== */
+.top-cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 4px;
+    margin-bottom: 4px;
+    flex: none;
+}
+
+.top-card {
+    background: var(--card);
+    padding: 12px 4px;
+    border-radius: 12px;
+    text-align: center;
+    font-size: 1.5em;
+    border: 2px solid var(--accent);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+
+.top-card.total {
+    background: var(--total-color);
+    color: #FFFFFF;
+    font-weight: 900;
+    border: 2px solid var(--accent);
+}
+
+/* ===== GRID ===== */
+.grid-wrapper {
+    flex: 1;
+    display: flex;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px;
+    width: 100%;
+    height: 100%;
+}
+
+/* ===== BUTTONS ===== */
+button.drink,
+button.reset-mask {
+    background: var(--card);
+    border: 2px solid var(--accent);
+    border-radius: 12px;
+    cursor: pointer;
+    color: var(--text);
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    padding: 0;
+    height: 100%;
+    overflow: hidden;
+}
+
+button.selected {
+    border-color: var(--selected);
+    box-shadow: 0 0 8px var(--selected);
+}
+
+/* Einheitliche Schriftgröße für alle Getränkekacheln */
+.drink-top {
+    display: grid;
+    grid-template-columns: 2.5fr 1fr 0.7fr;
+    align-items: center;
+    width: 100%;
+    padding: 0 6px;
+    font-size: 1.4em;
+}
+
+.drink-name {
+    text-align: left;
+    padding-left: 4px;
+    overflow: hidden;
+}
+
+/* Standard: einzeilig, Ausnahme wird via JS angepasst */
+.drink-name.singleline {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.drink-price {
+    text-align: left;
+    justify-self: center;
+    white-space: nowrap;
+}
+
+.count {
+    text-align: right;
+    justify-self: end;
+}
+
+button.pfand-neg {
+    background: var(--pfand-neg);
+    border-color: var(--accent);
+}
+
+button.pfand-neg.selected {
+    border-color: var(--selected);
+}
+
+button.reset-mask {
+    background: var(--reset-color);
+    color: #FFFFFF;
+    border-color: var(--accent);
+    font-size: 1.4em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Copyright nur Name, außerhalb sichtbare Fläche */
+button.reset-mask::after {
+    content: "© Christoph Eichlberger";
+    font-size: 0.5em;
+    color: #FFFFFF;
+    position: absolute;
+    bottom: -16px; 
+    right: 4px;
+}
+
+footer {
+    display: none;
+}
+</style>
+</head>
+
+<body>
+
+<h1>FID-BAR</h1>
+
+<div class="top-cards">
+    <div class="top-card">
+        Getränkepreis<br><span id="drinkSumValue">0,00 €</span>
+    </div>
+    <div class="top-card">
+        Pfand<br><span id="pfandValue">0 - 0</span>
+    </div>
+    <div class="top-card total">
+        Gesamt<br><span id="totalValue">0,00 €</span>
+    </div>
+</div>
+
+<div class="grid-wrapper">
+    <div class="grid" id="buttons"></div>
+</div>
+
+<script>
+let totalDrinks = 0;
+const pfandPreis = 1;
+const counts = {};
+let pfandClicks = 0;
+
+const noPfandDrinks = ["Jägermeister", "Berliner Luft"];
+const twoLineNames = ["Cola / Orange", "Vodka Orange"];
+
+let drinks = {
+    "Bacardi Cola": 4.0,
+    "Bacardi Razz": 3.5,
+    "Berliner Luft": 3.0,
+    "Cola / Orange": 2.5,
+    "Cola Rum": 3.5,
+    "FID-Träger": 16.0,
+    "Flügerl": 4.0,
+    "Flying Hirsch": 4.5,
+    "Jacky Bull": 4.5,
+    "Jacky Cola": 4.0,
+    "Jägermeister": 3.0,
+    "Red Bull": 3.5,
+    "Märzen": 4.0,
+    "Skiwasser": 3.5,
+    "Vodka Bull": 4.5,
+    "Vodka Orange": 4.0
+};
+
+drinks = Object.fromEntries(Object.entries(drinks).sort((a,b) => a[0].localeCompare(b[0],'de')));
+
+const container = document.getElementById("buttons");
+
+for (const [name, price] of Object.entries(drinks)) {
+    counts[name] = 0;
+    const btn = document.createElement("button");
+    btn.className = "drink";
+
+    // Preisformat: Zahl,Zahl
+    let priceFormatted = price.toFixed(2).replace('.', ',');
+    if (priceFormatted.endsWith('0')) {
+        priceFormatted = priceFormatted.slice(0, -1);
+    }
+
+    // Name: 2-zeilig nur für Ausnahmen
+    const nameClass = twoLineNames.includes(name) ? '' : 'singleline';
+
+    btn.innerHTML = `
+        <div class="drink-top">
+            <span class="drink-name ${nameClass}">${name}</span>
+            <span class="drink-price">${priceFormatted} €</span>
+            <span class="count" id="c-${name}"></span>
+        </div>`;
+    btn.onclick = () => addDrink(name, price, btn);
+    container.appendChild(btn);
+}
+
+const pfandBtn = document.createElement("button");
+pfandBtn.className = "drink pfand-neg";
+pfandBtn.innerHTML = `
+    <div class="drink-top">
+        <span class="drink-name singleline">Minus PFAND</span>
+        <span class="drink-price">1 €</span>
+        <span class="count" id="c-pfand"></span>
+    </div>`;
+pfandBtn.onclick = () => addPfand(pfandBtn);
+container.appendChild(pfandBtn);
+
+const resetBtn = document.createElement("button");
+resetBtn.className = "reset-mask";
+resetBtn.innerText = "Maske leeren";
+resetBtn.onclick = resetAll;
+container.appendChild(resetBtn);
+
+function addDrink(name, price, btn) {
+    counts[name]++;
+    totalDrinks += price;
+    document.getElementById("c-" + name).innerText = "x" + counts[name];
+    btn.classList.add("selected");
+    update();
+}
+
+function addPfand(btn) {
+    pfandClicks++;
+    document.getElementById("c-pfand").innerText = "x" + pfandClicks;
+    btn.classList.add("selected");
+    update();
+}
+
+function update() {
+    let pfandDrinkCount = 0;
+    for (const drink in counts) {
+        if (!noPfandDrinks.includes(drink)) {
+            if (drink === "FID-Träger") {
+                pfandDrinkCount += counts[drink] * 4;
+            } else {
+                pfandDrinkCount += counts[drink];
+            }
+        }
+    }
+
+    document.getElementById("drinkSumValue").innerText =
+        totalDrinks.toFixed(2).replace(".", ",").replace(/0$/,'') + " €";
+
+    document.getElementById("pfandValue").innerText =
+        `${pfandDrinkCount} - ${pfandClicks}`;
+
+    let total = totalDrinks + pfandDrinkCount - pfandClicks * pfandPreis;
+    document.getElementById("totalValue").innerText =
+        total.toFixed(2).replace(".", ",").replace(/0$/,'') + " €";
+}
+
+function resetAll() {
+    totalDrinks = 0;
+    pfandClicks = 0;
+    for (const k in counts) {
+        counts[k] = 0;
+        document.getElementById("c-" + k).innerText = "";
+    }
+    document.getElementById("c-pfand").innerText = "";
+    document.querySelectorAll("button").forEach(b=>b.classList.remove("selected"));
+    update();
+}
+</script>
+
+</body>
+</html>
